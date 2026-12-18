@@ -1,55 +1,65 @@
-# Maintainer: Sven-Hendrik Haase <svenstaro@gmail.com>
+# Maintainer: Gyöngyösi Gábor <gabor at gshoots dot hu>
+# Contributor: Mark Wagie <mark@manjaro.org>
+# Contributor: Jonathon Fernyhough <jonathon+m2x+dev>
+# Contributor: Alonso Rodriguez <alonsorodi20 (at) gmail (dot) com>
+# Contributor: Sven-Hendrik Haase <svenstaro@gmail.com>
 
-pkgbase=nvidia-340xx-settings
-pkgname=('nvidia-340xx-settings' 'libxnvctrl-340xx')
+pkgbase=nvidia-340xx-settings-debian-based
+pkgname=('nvidia-340xx-settings-debian-based' 'libxnvctrl-340xx-debian-based')
 pkgver=340.108
-pkgrel=2
+pkgrel=1
 pkgdesc='Tool for configuring the NVIDIA graphics driver, 340xx legacy branch'
 url='https://github.com/NVIDIA/nvidia-settings'
 arch=('x86_64')
 license=('GPL2')
-makedepends=('git' 'inetutils' 'gtk2' 'jansson' 'gtk3' 'libxv' 'libvdpau' 'nvidia-340xx-utils' 'libxext')
+makedepends=('inetutils' 'gtk2' 'jansson' 'libxv' 'libvdpau' "nvidia-340xx-utils-debian-based=${pkgver}" 'libxext')
 options=('staticlibs')
 source=(nvidia-settings-${pkgver}.tar.gz::https://github.com/NVIDIA/nvidia-settings/archive/${pkgver}.tar.gz
-        libxnvctrl_so.patch)
+        0001-vdpau-static-and-shared-libxnvctrl.patch)
 sha512sums=('9b940382eeea6658bb9adcf8cc9abc7cfe73a69644092cd2c48e1443e2ab95ec65b53623bf7baf09a1193edd50ec25dc7ccdc5e74f0bb4b1beb4ab49ed936cb1'
-            '606346c3f24affb0a0b115999b4187e4149c19b249527d20cc76bd5db82048e357e996495a5f38683cc90e6f8058452980ff378d5fa0b3d1b5546101240df57c')
+            'ad52d3bd186a71da7c76bc40bdbac37b1570e92c78af9b242d1623536c32caaf21115f06c6a1e54f3e0faabf94352be9ba15430eb08ed57deb3455174a27c021')
 
 prepare() {
-  export PREFIX=/usr
-  export NV_USE_BUNDLED_LIBJANSSON=0
   cd nvidia-settings-${pkgver}
-  patch -p1 < "${srcdir}/libxnvctrl_so.patch"
+  patch -p1 < "${srcdir}/0001-vdpau-static-and-shared-libxnvctrl.patch"
 }
 
 build() {
   cd nvidia-settings-${pkgver}
+  export PREFIX=/usr
+  export NV_USE_BUNDLED_LIBJANSSON=0
+  # Ha LTO-t használsz, add hozzá: export CFLAGS+=" -ffat-lto-objects"
   make
   make -C src/libXNVCtrl
 }
 
-package_nvidia-340xx-settings() {
-  depends=('jansson' 'gtk3' 'libxv' 'libvdpau' 'nvidia-340xx-utils' 'libxnvctrl-340xx')
-  conflicts=('nvidia-settings')
-  provides=('nvidia-settings')
+package_nvidia-340xx-settings-debian-based() {
+  depends=('jansson' 'gtk2' 'libxv' 'libvdpau' "nvidia-340xx-utils-debian-based=${pkgver}" "libxnvctrl-340xx-debian-based=${pkgver}")
+  provides=("nvidia-settings=${pkgver}")
+  conflicts=('nvidia-settings' 'nvidia-340xx-settings')
 
   cd nvidia-settings-${pkgver}
   make DESTDIR="${pkgdir}" install
 
   install -D -m644 doc/nvidia-settings.desktop "${pkgdir}/usr/share/applications/nvidia-settings.desktop"
   install -D -m644 doc/nvidia-settings.png "${pkgdir}/usr/share/pixmaps/nvidia-settings.png"
-  sed -e 's:__UTILS_PATH__:/usr/bin:' -e 's:__PIXMAP_PATH__:/usr/share/pixmaps:' -i "${pkgdir}/usr/share/applications/nvidia-settings.desktop"
+  sed \
+    -e 's:__UTILS_PATH__:/usr/bin:' \
+    -e 's:__PIXMAP_PATH__:/usr/share/pixmaps:' \
+    -e 's/__NVIDIA_SETTINGS_DESKTOP_CATEGORIES__/Settings;HardwareSettings;/' \
+    -e 's/Icon=.*/Icon=nvidia-settings/' \
+    -i "${pkgdir}/usr/share/applications/nvidia-settings.desktop"
 }
 
-package_libxnvctrl-340xx() {
+package_libxnvctrl-340xx-debian-based() {
   depends=('libxext')
-  conflicts=('libxnvctrl')
-  provides=('libxnvctrl')
   pkgdesc='NVIDIA NV-CONTROL X extension, 340xx legacy branch'
+  provides=('libXNVCtrl.so' "libxnvctrl=${pkgver}")
+  conflicts=('libxnvctrl' 'libxnvctrl-340xx')
 
   cd nvidia-settings-${pkgver}
-  install -Dm 644 doc/{NV-CONTROL-API.txt,FRAMELOCK.txt} -t "${pkgdir}/usr/share/doc/${pkgname}"
-  install -Dm 644 samples/{Makefile,README,*.c,*.h,*.mk} -t "${pkgdir}/usr/share/doc/${pkgname}/samples"
+  install -Dm 644 doc/{NV-CONTROL-API.txt,FRAMELOCK.txt} -t "${pkgdir}/usr/share/doc/libxnvctrl-340xx"
+  install -Dm 644 samples/{Makefile,README,*.c,*.h,*.mk} -t "${pkgdir}/usr/share/doc/libxnvctrl-340xx/samples"
 
   cd src/libXNVCtrl
   install -Dm 644 *.h -t "${pkgdir}/usr/include/NVCtrl"
@@ -58,5 +68,3 @@ package_libxnvctrl-340xx() {
   ln -s libXNVCtrl.so.0.0.0 "${pkgdir}/usr/lib/libXNVCtrl.so.0"
   ln -s libXNVCtrl.so.0 "${pkgdir}/usr/lib/libXNVCtrl.so"
 }
-
-# vim: ts=2 sw=2 et:
